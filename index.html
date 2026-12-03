@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RFQ Line Matching Demo · Ranjita Naik</title>
+<style>
+  :root{
+    --page:#f9f9f9; --surface:#ffffff; --ink:#191919; --ink2:#666666; --line:#e4e4e4; --soft:#f2f2f2;
+    --good:#0aac23; --good-ink:#006c10; --warn:#fbb315; --warn-ink:#8a5a00; --crit:#dc3c3d; --crit-ink:#b3261e;
+    --accent:#257de0; --neutral:#9c9c9c;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--page);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  .wrap{max-width:1240px;margin:0 auto;padding:28px 20px 60px}
+  h1{font-size:26px;margin:0 0 6px;letter-spacing:-.01em}
+  h2{font-size:18px;margin:0 0 4px}
+  .sub{color:var(--ink2);margin:0 0 4px;max-width:880px}
+  .note{color:var(--ink2);font-size:13px}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-top:18px}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
+  /* outcome chart */
+  .tiles{display:flex;gap:14px;flex-wrap:wrap;margin:12px 0 4px}
+  .tile{flex:1 1 180px;border:1px solid var(--line);border-radius:8px;padding:10px 14px}
+  .tile .k{font-size:28px;font-weight:650;line-height:1.1}
+  .tile .l{color:var(--ink2);font-size:13px}
+  .legend{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--ink2);margin:14px 0 8px}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .sw{width:12px;height:12px;border-radius:3px;display:inline-block}
+  .barrow{display:grid;grid-template-columns:230px 1fr;gap:12px;align-items:center;margin:8px 0}
+  .barrow .lab{font-size:14px}
+  .barrow .lab small{display:block;color:var(--ink2);font-size:12px}
+  .bar{display:flex;gap:2px;height:30px}
+  .seg{height:100%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:#fff;min-width:0;overflow:hidden;white-space:nowrap;cursor:default}
+  .seg:first-child{border-radius:4px 0 0 4px}.seg:last-child{border-radius:0 4px 4px 0}.seg:only-child{border-radius:4px}
+  .seg.good{background:var(--good)} .seg.crit{background:var(--crit)} .seg.warn{background:var(--warn);color:#0b0b0b}
+  .slider{display:flex;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}
+  .slider input{width:260px}
+  #tip{position:fixed;pointer-events:none;background:#191919;color:#fff;font-size:12px;padding:6px 9px;border-radius:6px;opacity:0;transition:opacity .1s;max-width:320px;z-index:9}
+  /* main grid */
+  .grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px;align-items:start}
+  @media (max-width:980px){.grid{grid-template-columns:1fr}.barrow{grid-template-columns:1fr}}
+  table{border-collapse:collapse;width:100%}
+  th{font-size:12px;font-weight:600;color:var(--ink2);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+  td{padding:7px 8px;}
+  td.nw,td.mono.nw{white-space:nowrap}
+  td{border-bottom:1px solid var(--soft);vertical-align:top;font-size:13.5px}
+  tbody tr{cursor:pointer}
+  tbody tr:hover{background:#f6f9fe}
+  tbody tr.sel{background:#eaf2fd}
+  .badge{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap}
+  .b-auto{background:#e6f6e9;color:var(--good-ink)} .b-review{background:#fff3d6;color:var(--warn-ink)} .b-nomatch{background:#fbe5e5;color:var(--crit-ink)}
+  .conf{display:inline-block;width:46px;height:6px;background:var(--soft);border-radius:3px;vertical-align:middle;margin-right:6px;overflow:hidden}
+  .conf i{display:block;height:100%;background:var(--accent);border-radius:3px}
+  details summary{cursor:pointer;color:var(--accent);font-size:14px}
+  pre.email{background:var(--soft);border-radius:8px;padding:12px 14px;white-space:pre-wrap;margin:10px 0 0}
+  /* detail */
+  .sticky{position:sticky;top:14px}
+  .raw{background:var(--soft);border-radius:6px;padding:8px 10px;margin:8px 0}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+  .chip{border:1px solid var(--line);border-radius:6px;padding:2px 8px;font-size:12.5px;background:#fff}
+  .chip b{font-weight:600}
+  .flag{font-size:12.5px;color:var(--warn-ink);margin:2px 0}
+  .decision{border-radius:8px;padding:10px 12px;margin:12px 0;font-size:14px}
+  .d-auto{background:#e6f6e9}.d-review{background:#fff3d6}.d-nomatch{background:#fbe5e5}
+  .decision .t{font-weight:650;margin-bottom:2px}
+  .cand td{font-size:12.5px}
+  .ok{color:var(--good-ink)} .bad{color:var(--crit-ink)} .part{color:var(--warn-ink)}
+  .sec-title{font-size:12px;font-weight:600;color:var(--ink2);text-transform:uppercase;letter-spacing:.04em;margin-top:14px}
+  .try{display:flex;gap:8px;margin-top:8px}
+  .try input{flex:1;font:inherit;padding:8px 10px;border:1px solid #ccc;border-radius:6px}
+  .try button{font:inherit;padding:8px 14px;border:0;border-radius:6px;background:var(--accent);color:#fff;cursor:pointer}
+  .examples{font-size:12.5px;color:var(--ink2);margin-top:6px}
+  .examples a{color:var(--accent);cursor:pointer;text-decoration:none;margin-right:10px}
+  .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:10px}
+  .step{border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13.5px}
+  .step b{display:block;margin-bottom:3px}
+  footer{margin-top:26px;color:var(--ink2);font-size:13px}
+  footer a{color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>RFQ line → catalog matching: a working demo</h1>
+  <p class="sub">An RFQ arrives with 30 lines written in customer and supplier shorthand. The pipeline pulls out quantities and units, reads part numbers and product attributes, and matches each line to the catalog. It only auto-accepts a match when it can explain why; every other line goes to a reviewer with the reason and the candidates.</p>
+  <p class="note">Everything here runs in your browser. The catalog (30 SKUs) and the RFQ are synthetic, so the numbers below illustrate the method; they are not a benchmark. On your data, accuracy would be measured against past quotes already matched by your team.</p>
+
+  <div class="card">
+    <h2>What happens to the 30 lines</h2>
+    <div class="tiles" id="tiles"></div>
+    <div class="legend">
+      <span><i class="sw" style="background:var(--good)"></i>✓ Correct match, quoted automatically</span>
+      <span><i class="sw" style="background:var(--crit)"></i>✕ Wrong match, quoted automatically</span>
+      <span><i class="sw" style="background:var(--warn)"></i>! Sent to a reviewer</span>
+    </div>
+    <div id="bars"></div>
+    <div class="slider">
+      <label for="thr"><b>Auto-accept threshold</b></label>
+      <input type="range" id="thr" min="0.50" max="0.97" step="0.01" value="0.85">
+      <span class="mono" id="thrv">0.85</span>
+      <span class="note">Lower it to auto-accept more lines and watch where the wrong quotes start.</span>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Incoming RFQ, extracted and matched</h2>
+      <p class="note" style="margin:0">Click a line to see how it was read and why it was (or was not) accepted.</p>
+      <details style="margin:10px 0 4px"><summary>Show the original email</summary><pre class="email mono" id="email"></pre></details>
+      <table>
+        <thead><tr><th>#</th><th>Qty</th><th>As written</th><th>Decision</th><th>Match</th><th>Confidence</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div class="sticky">
+      <div class="card" style="margin-top:18px">
+        <h2>Try your own line</h2>
+        <div class="try"><input id="free" placeholder='e.g. 3/4-10 x 2 hex bolt gr8 zinc' autocomplete="off"><button id="go">Match</button></div>
+        <div class="examples">Try:
+          <a data-ex="hex bolt 1/2-13 x 2.5 gr 8 zinc">hex bolt 1/2-13 x 2.5 gr 8 zinc</a>
+          <a data-ex="HCS-O75-1O-2OO-G8Z">HCS-O75-1O-2OO-G8Z</a>
+          <a data-ex="6206 sealed bearing">6206 sealed bearing</a>
+          <a data-ex="1/2 stainless lock washer">1/2 stainless lock washer</a>
+          <a data-ex="3/4 brass ball valve">3/4 brass ball valve</a>
+        </div>
+      </div>
+      <div class="card" id="detail"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>How the pipeline decides</h2>
+    <div class="steps">
+      <div class="step"><b>1 · Extract and validate</b>Quantity, unit and description per line. Units are normalized (2 BX × 100/BX → 200 EA) and anything assumed is flagged.</div>
+      <div class="step"><b>2 · Normalize part numbers</b>Separators and case are ignored, cross-reference tables are checked (SKF 6205-2RSH, NTN 6205LLU → 6205-2RS), and common OCR mix-ups (O/0, I/1, S/5, B/8) are corrected.</div>
+      <div class="step"><b>3 · Read attributes</b>Type, diameter, thread, length, grade, material, finish, size, pressure and seal, read from shorthand like HHCS, GR8, ZP, 316SS, FNPT, 600#.</div>
+      <div class="step"><b>4 · Hard conflicts veto</b>A candidate that contradicts a stated attribute is ruled out, however similar its text. A 2-1/2" screw never fills a 2" request.</div>
+      <div class="step"><b>5 · Accept only with a margin</b>If two items fit equally well because the request leaves something out (304 vs 316, SAE vs USS, sealed vs shielded), the line goes to a reviewer with that exact question.</div>
+      <div class="step"><b>6 · Learn from reviewers</b>In production, each reviewer correction becomes a new alias, so the same customer wording is matched automatically next time.</div>
+    </div>
+    <p class="note" style="margin-top:12px">The naive baseline in the chart scores text overlap between the line and each catalog description and takes the top hit, which is roughly what a single similarity search or one-shot prompt does. It always returns an answer, so every miss becomes a wrong quote.</p>
+  </div>
+
+  <footer>Built by <b>Ranjita Naik</b>, senior AI/ML researcher (15+ years at Microsoft in search ranking, advertising science and machine translation). ·
+    <a href="https://github.com/ranjita-naik">GitHub</a> ·
+    <a href="https://ranjita-naik.github.io/posts/start-here-llms-and-agents.html">Writing on LLMs and agents</a></footer>
+</div>
+<div id="tip"></div>
+
+<script>
+// RFQ line -> catalog matching engine (synthetic demo)
+const CATALOG = [
+  {sku:'IP-10421', pn:'HCS-050-13-200-G8Z', desc:'Hex Cap Screw 1/2"-13 x 2" Grade 8 Yellow Zinc', a:{fam:'hexcap',dia:'0.5',tpi:'13',len:'2',grade:'8',mat:'steel',fin:'zinc'}, alias:['CUST-ACME-77812']},
+  {sku:'IP-10422', pn:'HCS-050-13-200-G5Z', desc:'Hex Cap Screw 1/2"-13 x 2" Grade 5 Zinc', a:{fam:'hexcap',dia:'0.5',tpi:'13',len:'2',grade:'5',mat:'steel',fin:'zinc'}},
+  {sku:'IP-10423', pn:'HCS-050-13-250-G8Z', desc:'Hex Cap Screw 1/2"-13 x 2-1/2" Grade 8 Yellow Zinc', a:{fam:'hexcap',dia:'0.5',tpi:'13',len:'2.5',grade:'8',mat:'steel',fin:'zinc'}},
+  {sku:'IP-10424', pn:'HCS-075-10-200-G8Z', desc:'Hex Cap Screw 3/4"-10 x 2" Grade 8 Yellow Zinc', a:{fam:'hexcap',dia:'0.75',tpi:'10',len:'2',grade:'8',mat:'steel',fin:'zinc'}},
+  {sku:'IP-10425', pn:'HCS-050-13-200-SS304', desc:'Hex Cap Screw 1/2"-13 x 2" Stainless 304', a:{fam:'hexcap',dia:'0.5',tpi:'13',len:'2',mat:'ss304'}},
+  {sku:'IP-10426', pn:'HCS-050-13-200-SS316', desc:'Hex Cap Screw 1/2"-13 x 2" Stainless 316', a:{fam:'hexcap',dia:'0.5',tpi:'13',len:'2',mat:'ss316'}},
+  {sku:'IP-10427', pn:'HCS-038-16-150-G5Z', desc:'Hex Cap Screw 3/8"-16 x 1-1/2" Grade 5 Zinc', a:{fam:'hexcap',dia:'0.375',tpi:'16',len:'1.5',grade:'5',mat:'steel',fin:'zinc'}},
+  {sku:'IP-10428', pn:'HCS-M10-150-40-88Z', desc:'Hex Cap Screw M10 x 1.5 x 40mm Class 8.8 Zinc', a:{fam:'hexcap',dia:'M10',tpi:'1.5',len:'40',grade:'8.8',mat:'steel',fin:'zinc'}},
+  {sku:'IP-10429', pn:'HCS-M10-150-50-88Z', desc:'Hex Cap Screw M10 x 1.5 x 50mm Class 8.8 Zinc', a:{fam:'hexcap',dia:'M10',tpi:'1.5',len:'50',grade:'8.8',mat:'steel',fin:'zinc'}},
+  {sku:'IP-10430', pn:'HCS-M12-175-40-A2', desc:'Hex Cap Screw M12 x 1.75 x 40mm Stainless A2', a:{fam:'hexcap',dia:'M12',tpi:'1.75',len:'40',mat:'ss304'}},
+  {sku:'IP-11201', pn:'HN-050-13-G8Z', desc:'Hex Nut 1/2"-13 Grade 8 Yellow Zinc', a:{fam:'hexnut',dia:'0.5',tpi:'13',grade:'8',mat:'steel',fin:'zinc'}},
+  {sku:'IP-11202', pn:'HN-050-13-SS304', desc:'Hex Nut 1/2"-13 Stainless 304', a:{fam:'hexnut',dia:'0.5',tpi:'13',mat:'ss304'}},
+  {sku:'IP-11203', pn:'HN-075-10-G8Z', desc:'Hex Nut 3/4"-10 Grade 8 Yellow Zinc', a:{fam:'hexnut',dia:'0.75',tpi:'10',grade:'8',mat:'steel',fin:'zinc'}},
+  {sku:'IP-11204', pn:'NLN-050-13-SS304', desc:'Nylon Insert Lock Nut 1/2"-13 Stainless 304', a:{fam:'locknut',dia:'0.5',tpi:'13',mat:'ss304'}},
+  {sku:'IP-12101', pn:'FW-050-SAE-Z', desc:'Flat Washer 1/2" SAE Zinc', a:{fam:'flatwasher',dia:'0.5',std:'SAE',mat:'steel',fin:'zinc'}},
+  {sku:'IP-12102', pn:'FW-050-USS-Z', desc:'Flat Washer 1/2" USS Zinc', a:{fam:'flatwasher',dia:'0.5',std:'USS',mat:'steel',fin:'zinc'}},
+  {sku:'IP-12103', pn:'LW-050-SS304', desc:'Split Lock Washer 1/2" Stainless 304', a:{fam:'lockwasher',dia:'0.5',mat:'ss304'}},
+  {sku:'IP-20311', pn:'BV2-050-NPT-SS316-1000', desc:'Ball Valve 2-Piece 1/2" NPT Stainless 316 1000 WOG', a:{fam:'ballvalve',pieces:'2',size:'0.5',conn:'NPT',mat:'ss316',wog:'1000'}},
+  {sku:'IP-20312', pn:'BV2-075-NPT-SS316-1000', desc:'Ball Valve 2-Piece 3/4" NPT Stainless 316 1000 WOG', a:{fam:'ballvalve',pieces:'2',size:'0.75',conn:'NPT',mat:'ss316',wog:'1000'}},
+  {sku:'IP-20313', pn:'BV2-050-NPT-BR-600', desc:'Ball Valve 2-Piece 1/2" NPT Brass 600 WOG', a:{fam:'ballvalve',pieces:'2',size:'0.5',conn:'NPT',mat:'brass',wog:'600'}},
+  {sku:'IP-20314', pn:'BV3-050-SW-SS316-1000', desc:'Ball Valve 3-Piece 1/2" Socket Weld Stainless 316 1000 WOG', a:{fam:'ballvalve',pieces:'3',size:'0.5',conn:'SW',mat:'ss316',wog:'1000'}},
+  {sku:'IP-30101', pn:'EL90-050-NPT-SS316', desc:'90° Elbow 1/2" NPT Stainless 316', a:{fam:'elbow90',size:'0.5',conn:'NPT',mat:'ss316'}},
+  {sku:'IP-30102', pn:'EL90-050-NPT-BR', desc:'90° Elbow 1/2" NPT Brass', a:{fam:'elbow90',size:'0.5',conn:'NPT',mat:'brass'}},
+  {sku:'IP-30103', pn:'TEE-050-NPT-SS316', desc:'Tee 1/2" NPT Stainless 316', a:{fam:'tee',size:'0.5',conn:'NPT',mat:'ss316'}},
+  {sku:'IP-40201', pn:'6205-2RS', desc:'Deep Groove Ball Bearing 6205 Sealed 2RS (25x52x15)', a:{fam:'bearing',series:'6205',seal:'2RS'}, alias:['SKF 6205-2RSH','NTN 6205LLU','6205-2RS1']},
+  {sku:'IP-40202', pn:'6205-ZZ', desc:'Deep Groove Ball Bearing 6205 Shielded ZZ (25x52x15)', a:{fam:'bearing',series:'6205',seal:'ZZ'}, alias:['6205-2Z']},
+  {sku:'IP-40203', pn:'6206-2RS', desc:'Deep Groove Ball Bearing 6206 Sealed 2RS (30x62x16)', a:{fam:'bearing',series:'6206',seal:'2RS'}},
+  {sku:'IP-50101', pn:'OR-AS568-214-N70', desc:'O-Ring AS568-214 Buna-N 70 Duro', a:{fam:'oring',dash:'214',comp:'N70'}},
+  {sku:'IP-50102', pn:'OR-AS568-214-V75', desc:'O-Ring AS568-214 Viton 75 Duro', a:{fam:'oring',dash:'214',comp:'V75'}},
+  {sku:'IP-50103', pn:'OR-AS568-215-N70', desc:'O-Ring AS568-215 Buna-N 70 Duro', a:{fam:'oring',dash:'215',comp:'N70'}},
+];
+
+const ATTR_LABEL = {fam:'type',dia:'diameter',tpi:'thread',len:'length',grade:'grade',mat:'material',fin:'finish',std:'washer std',pieces:'pieces',size:'size',conn:'connection',wog:'pressure (WOG)',series:'series',seal:'seal',dash:'AS568 dash',comp:'compound'};
+const FAM_LABEL = {hexcap:'hex cap screw',hexnut:'hex nut',locknut:'nylon lock nut',flatwasher:'flat washer',lockwasher:'lock washer',ballvalve:'ball valve',elbow90:'90° elbow',tee:'tee',bearing:'ball bearing',oring:'O-ring'};
+
+const alnum = s => s.toUpperCase().replace(/[^A-Z0-9]/g,'');
+const FOLD = {O:'0',I:'1',L:'1',S:'5',B:'8',Z:'2'};
+const fold = s => alnum(s).replace(/[OILSBZ]/g, c => FOLD[c]);
+
+function frac(s){ // "1-1/2" "1/2" ".5" "2"
+  s = s.replace(/"/g,'').trim();
+  let m;
+  if ((m = s.match(/^(\d+)-(\d+)\/(\d+)$/))) return +m[1] + m[2]/m[3];
+  if ((m = s.match(/^(\d+)\/(\d+)$/))) return m[1]/m[2];
+  return parseFloat(s);
+}
+const numStr = x => String(Math.round(x*10000)/10000);
+
+function extractAttrs(text){
+  const t = ' ' + text.toUpperCase().replace(/[”“″]/g,'"') + ' ';
+  const a = {}, ev = {};
+  const set = (k,v,src) => { if (a[k]==null){ a[k]=v; ev[k]=src.trim(); } };
+  let m;
+  // family
+  const fams = [
+    ['oring', /(O-?RING|\bAS\s*-?568)/],
+    ['locknut', /(NYLOCK|NYLOC|NY-?LOCK|NYLON\s*INSERT|\bNLN\b|INSERT\s*LOCK\s*NUT)/],
+    ['lockwasher', /(LOCK\s*WA?SH(ER|R)?|SPLIT\s*(LOCK\s*)?WA?SH(ER|R)?|\bLW\b)/],
+    ['flatwasher', /(FLAT\s*WA?SH(ER|R)?|\bFW\b|\bF\/W\b)/],
+    ['hexnut', /(HEX\s*NUT|\bHX\s*NUT|\bHN\b|\bNUT\b)/],
+    ['hexcap', /(\bHHCS\b|\bHCS\b|HEX\s*CAP|HEX\s*(HD|HEAD)?\s*(BOLT|BLT|SCREW|SCR)\b|\bHX\s*(BOLT|BLT)\b|CAP\s*SCREW)/],
+    ['ballvalve', /(BALL\s*(VALVE|VLV)|\bBV[23]?\b)/],
+    ['elbow90', /(\bELBOW\b|\bELL\b|\b90\s*°?\s*(DEG\s*)?EL\b)/],
+    ['tee', /\bTEE\b/],
+    ['bearing', /(BEARING|\bBRG\b)/],
+  ];
+  for (const [f,re] of fams){ if ((m=t.match(re))){ set('fam',f,m[0]); break; } }
+  // metric thread
+  if ((m = t.match(/\bM(\d{1,2})(?:\s*[X-]\s*(\d+(?:\.\d+)?))?(?:\s*X\s*(\d+(?:\.\d+)?)\s*(?:MM)?)?/))){
+    set('dia','M'+m[1],m[0]);
+    if (m[2] && m[3]){ set('tpi',m[2],m[0]); set('len',numStr(+m[3]),m[0]); }
+    else if (m[2]){ if (+m[2] > 5) set('len',numStr(+m[2]),m[0]); else set('tpi',m[2],m[0]); }
+  }
+  // inch thread: 1/2-13 x 2
+  if ((m = t.match(/(?<![\w.\/-])(\d+\/\d+|\d*\.\d+|\d)\s*"?\s*-\s*(\d{1,2})(?![\/\d])\s*(?:UNC|UNF)?\s*(?:X\s*(\d+-\d+\/\d+|\d+\/\d+|\d*\.\d+|\d+)\s*"?)?/))){
+    set('dia',numStr(frac(m[1])),m[0]); set('tpi',m[2],m[0]);
+    if (m[3]) set('len',numStr(frac(m[3])),m[0]);
+  }
+  if (a.len==null && (m = t.match(/(\d+(?:\.\d+)?|\d+\/\d+)\s*"?\s*(LG|LONG)\b/))) set('len',numStr(frac(m[1])),m[0]);
+  // plain size (washers, nuts without thread, valves, fittings)
+  if ((m = t.match(/(?<![\w.\/-])(\d+\/\d+|\d*\.\d+)(?![\d\/-])\s*"?/))){
+    const v = numStr(frac(m[1]));
+    if (['ballvalve','elbow90','tee'].includes(a.fam)) set('size',v,m[0]);
+    else if (a.dia==null && ['hexnut','locknut','flatwasher','lockwasher','hexcap'].includes(a.fam)) set('dia',v,m[0]);
+  }
+  // grade
+  if ((m = t.match(/\b(?:GR|GRADE|GD|G)\s*\.?\s*([258])(?![\d.])/))) set('grade',m[1],m[0]);
+  if ((m = t.match(/\b(?:CL\s*|CLASS\s*)?(8\.8|10\.9)\b/))) set('grade',m[1],m[0]);
+  // material
+  if ((m = t.match(/(\b316L?\s*SS\b|\bSS\s*-?\s*316L?\b|\b316L?\b|\bA4\b)/))) set('mat','ss316',m[0]);
+  else if ((m = t.match(/(\b304L?\s*SS\b|\bSS\s*-?\s*304L?\b|\b304L?\b|\b18-8\b|\bA2\b)/))) set('mat','ss304',m[0]);
+  else if ((m = t.match(/(\bSS\b|STAINLESS|\bS\/S\b|\bSTN\b)/))) set('mat','ss',m[0]);
+  else if ((m = t.match(/\b(BRASS|BRS)\b/))) set('mat','brass',m[0]);
+  // finish
+  if ((m = t.match(/(YELLOW\s*ZINC|ZINC\s*PLATED|\bZINC\b|\bZN\b|\bZP\b|\bYZ\b|\bZY\b)/))) set('fin','zinc',m[0]);
+  // washer std
+  if ((m = t.match(/\b(SAE|USS)\b/))) set('std',m[1],m[0]);
+  // valves
+  if ((m = t.match(/\b([23])\s*-?\s*(?:PC|PCS|PIECE|PCE)\b/))) set('pieces',m[1],m[0]);
+  if ((m = t.match(/\bBV([23])\b/))) set('pieces',m[1],m[0]);
+  if ((m = t.match(/(SOCKET\s*WELD|\bSW\b)/))) set('conn','SW',m[0]);
+  else if ((m = t.match(/\b(F?NPT|MNPT|THD|THREADED)\b/))) set('conn','NPT',m[0]);
+  if ((m = t.match(/(\d{3,4})\s*(?:#|PSI|LB)?\s*WOG\b/)) || (m = t.match(/\b(\d{3,4})\s*(?:#|PSI)/))) set('wog',m[1],m[0]);
+  // bearings
+  const ser = t.match(/(?<!\d)(6[0-3]\d\d)(?!\d)/);
+  const sealRS = t.match(/(2RSH?1?|LLU|DDU)(?![A-Z])|\bSEALED\b|\bRUBBER\s*SEAL/), sealZZ = t.match(/(?<![A-Z])(ZZ|2Z)(?![A-Z0-9])|\bSHIELDED\b|\bMETAL\s*SHIELD/);
+  if (ser && (a.fam==null || a.fam==='bearing') && (a.fam==='bearing' || sealRS || sealZZ)){
+    set('fam','bearing',ser[0]); set('series',ser[1],ser[0]);
+    if (sealRS) set('seal','2RS',sealRS[0]); else if (sealZZ) set('seal','ZZ',sealZZ[0]);
+  }
+  // o-rings
+  const dash = t.match(/(?:AS\s*-?\s*568\s*-?\s*|(?<![\d\/])2-|#|DASH\s*|\s-)(\d{3})(?!\d)/);
+  const comp = t.match(/(N70|NBR\s*-?\s*70|BUNA\s*-?\s*N?\s*-?\s*70|NITRILE\s*70|V75|VITON|FKM|\bNBR\b|\bBUNA\b|NITRILE)/);
+  if (dash && (a.fam==null || a.fam==='oring') && (a.fam==='oring' || comp)){
+    set('fam','oring',dash[0]); set('dash',dash[1],dash[0]);
+  }
+  if (a.fam==='oring' && comp){
+    const c = comp[1];
+    const v = /V75|VITON|FKM/.test(c) ? 'V75' : (/70/.test(c) ? 'N70' : 'N');
+    set('comp',v,c);
+  }
+  if (a.fam==='oring') { delete a.mat; }
+  return {a, ev};
+}
+
+const SYN = {HHCS:'HEX CAP SCREW',HCS:'HEX CAP SCREW',BLT:'BOLT',BOLT:'CAP SCREW',SCR:'SCREW',HD:'HEAD',GR:'GRADE',ZP:'ZINC',ZN:'ZINC',YZ:'YELLOW ZINC',SS:'STAINLESS',BV:'BALL VALVE',VLV:'VALVE',ELL:'ELBOW',BRG:'BEARING',FW:'FLAT WASHER',NYLOCK:'NYLON INSERT LOCK NUT',FNPT:'NPT',BRS:'BRASS',NBR:'BUNA',ORING:'O RING'};
+function toks(s, expand){
+  let out = [];
+  for (const w of s.toUpperCase().replace(/O-RING/g,'ORING').split(/[^A-Z0-9\/.]+/)){
+    if (w.length<2) continue;
+    if (expand && SYN[w]) out.push(...SYN[w].split(' ')); else out.push(w);
+  }
+  return new Set(out);
+}
+const jacc = (A,B) => { let i=0; for (const x of A) if (B.has(x)) i++; return (A.size+B.size-i) ? i/(A.size+B.size-i) : 0; };
+
+function cmpAttrs(q, c){
+  const matches=[], partials=[], vetoes=[];
+  let sum=0, n=0;
+  for (const k of Object.keys(q)){
+    n++;
+    const qv=q[k], cv=c[k];
+    if (cv==null){ vetoes.push({k,qv,cv:'—'}); continue; }
+    if (qv===cv){ matches.push(k); sum+=1; }
+    else if ((k==='mat'||k==='comp') && cv.startsWith(qv)){ partials.push({k,qv,cv}); sum+=0.75; }
+    else vetoes.push({k,qv,cv});
+  }
+  return {agree: n? sum/n : 0, n, matches, partials, vetoes};
+}
+
+function pnHit(desc, item){
+  const keys = [item.pn, ...(item.alias||[])];
+  const nd = alnum(desc), fd = fold(desc);
+  for (const k of keys){
+    const nk = alnum(k);
+    if (nk.length>=6 && nd.includes(nk)) return {kind:'exact', key:k, nk};
+  }
+  for (const k of keys){
+    const fk = fold(k);
+    if (fk.length>=8 && fd.includes(fk)) return {kind:'ocr', key:k, nk:alnum(k)};
+  }
+  return null;
+}
+
+function matchLine(desc, opts={}){
+  const hits = CATALOG.map(item => pnHit(desc, item));
+  const anyHit = hits.find(h=>h);
+  // attributes from the text that is not the part number itself
+  const residualOf = hit => desc.split(/\s+/).filter(w => { const n=alnum(w); return n && !hit.nk.includes(n) && !fold(hit.key).includes(fold(w)); }).join(' ');
+  const full = extractAttrs(desc);
+  const {a:q, ev} = full;  // shown to the user
+  let qc = q;  // used to score non-part-number candidates
+  if (anyHit){ qc = extractAttrs(residualOf(anyHit)).a; if (Object.keys(qc).length && q.fam && !qc.fam) qc = {fam:q.fam, ...qc}; }
+  const qt = toks(desc, true);
+  const cands = CATALOG.map((item,i) => {
+    const hit = hits[i];
+    const text = jacc(qt, toks(item.desc+' '+item.pn, true));
+    let s, cmp, route;
+    if (hit){
+      const r = extractAttrs(residualOf(hit)).a; delete r.fam;
+      cmp = cmpAttrs(r, item.a);
+      s = hit.kind==='exact' ? 0.97 : 0.92;
+      route = hit.kind==='exact' ? 'part number / cross-reference' : 'part number (OCR-corrected)';
+    } else {
+      cmp = cmpAttrs(qc, item.a);
+      s = cmp.n ? 0.15*text + 0.85*cmp.agree : 0.4*text;
+      route = 'attributes + description';
+    }
+    return {item, s, text, cmp, hit, route, vetoed: cmp.vetoes.length>0};
+  }).sort((x,y)=>y.s-x.s);
+  const T = opts.T ?? 0.85;
+  const ok = cands.filter(c=>!c.vetoed);
+  const pnConflict = cands.find(c=>c.hit && c.vetoed);
+  const best = ok[0], second = ok[1];
+  const margin = best ? best.s - (second? second.s : 0) : 0;
+  let conf = best ? (margin>=0.1 ? best.s : best.s - (0.1-margin)*3) : 0;
+  conf = Math.max(0, Math.min(1, conf));
+  let decision, reason;
+  if (pnConflict){
+    decision='review'; conf=Math.min(conf,0.5);
+    reason=`Part number points to ${pnConflict.item.sku}, but the description says ${pnConflict.cmp.vetoes.map(v=>ATTR_LABEL[v.k]+' = '+({ss304:'stainless 304',ss316:'stainless 316',ss:'stainless',brass:'brass',steel:'steel'}[v.qv]||v.qv)).join(', ')}, which contradicts that part. Ask the customer which one is right.`;
+  } else if (!best || best.s < 0.5){
+    decision='nomatch';
+    reason = q.fam ? `No catalog item satisfies every stated attribute. Closest items were ruled out on ${vetoSummary(cands)}. Likely a non-stock item: route to purchasing.` : 'Could not identify the product type or a known part number.';
+  } else if (conf >= T){
+    decision='auto';
+    reason = best.hit ? `Matched on ${best.route}${best.cmp.n? ', and no description attribute contradicts it':''}.` : `All ${best.cmp.n} stated attributes agree; every other candidate is ruled out by a hard conflict.`;
+  } else {
+    decision='review';
+    if (second && margin < 0.1){
+      const diff = Object.keys(best.item.a).filter(k=>best.item.a[k]!==second.item.a[k]);
+      reason = `Two items fit equally well: ${best.item.sku} and ${second.item.sku}. They differ on ${diff.map(k=>ATTR_LABEL[k]).join(', ')}, which the request does not specify (or only partly specifies).`;
+    } else reason = `Best fit ${best.item.sku} has only partial evidence (${best.cmp.partials.map(p=>ATTR_LABEL[p.k]).join(', ')||'few attributes'}). Confirm before quoting.`;
+  }
+  return {desc, q, ev, cands, best, second, margin, conf, decision, reason, pnConflict};
+}
+function vetoSummary(cands){
+  const cnt={};
+  for (const c of cands.slice(0,6)) for (const v of c.cmp.vetoes) cnt[v.k]=(cnt[v.k]||0)+1;
+  return Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]).slice(0,2).map(k=>ATTR_LABEL[k]).join(' and ') || 'type';
+}
+
+// naive single-step baseline: raw token overlap, take top-1
+function naive(desc){
+  const qt = toks(desc,false);
+  let best=null, bs=-1;
+  for (const item of CATALOG){ const s=jacc(qt, toks(item.desc+' '+item.pn,false)); if (s>bs){bs=s;best=item;} }
+  return best;
+}
+
+// RFQ email lines: [raw line, truth sku or null when the correct action is to ask / not stocked]
+const RFQ_EMAIL = `From: purchasing@gulfcoast-fab.example
+Subject: RFQ 24-1187 - please quote by Friday
+
+Hi team, please quote the below. Net 30. Ship to League City yard.
+
+1) 500 EA HHCS 1/2-13 X 2 GR8 ZP
+2) 250 pcs Hex bolt .5-13x2" grade 5 zinc
+3) 100 HCS-O50-13-25O-G8Z
+4) 40 EA CUST-ACME-77812
+5) 1000 PC SS HEX BLT 1/2-13X2
+6) 200 HEX CAP SCR 3/4-10 X 2 GR 8 YZ
+7) 50 EA 3/8-16 x 1-1/2 HHCS G5 ZINC
+8) 300 M10x1.5x40 hex bolt 8.8 zinc plated
+9) 120 M12 X 40 HEX HD SCREW A2
+10) 2 BX 1/2-13 HEX NUT GR8 ZN (100/BX)
+11) 500 1/2 NYLOCK NUT 18-8
+12) 1000 1/2 FLAT WASHER ZINC
+13) 500 1/2" SAE FW ZP
+14) 75 HEX NUT 3/4-10 GRADE 8
+15) 25 1/2" 2PC BALL VALVE 316SS FNPT 1000 WOG
+16) 10 3/4 BV SS316 NPT
+17) 12 1/2 BRASS BALL VLV 600#
+18) 6 1/2" 3PC BALL VALVE 316 SOCKET WELD
+19) 30 1/2 90 ELL 316 NPT
+20) 30 1/2 TEE BRASS NPT
+21) 40 SKF 6205-2RSH
+22) 40 NTN 6205LLU
+23) 20 BRG 6205 ZZ
+24) 20 6205 BEARING
+25) 500 AS568-214 BUNA 70
+26) 500 2-214 V75
+27) 200 O-RING -215 NBR
+28) 100 HHCS 1/2-13 X 2-1/4 GR8
+29) 60 HCS-050-13-200-G8Z SS304
+30) 150 5/8-11 X 3 HHCS GR5
+
+Thanks,
+Dana R.`;
+
+const TRUTH = {1:'IP-10421',2:'IP-10422',3:'IP-10423',4:'IP-10421',5:null,6:'IP-10424',7:'IP-10427',8:'IP-10428',9:'IP-10430',10:'IP-11201',11:'IP-11204',12:null,13:'IP-12101',14:'IP-11203',15:'IP-20311',16:'IP-20312',17:'IP-20313',18:'IP-20314',19:'IP-30101',20:null,21:'IP-40201',22:'IP-40201',23:'IP-40202',24:null,25:'IP-50101',26:'IP-50102',27:'IP-50103',28:null,29:null,30:null};
+const TRUTH_NOTE = {5:'Stainless grade (304 vs 316) not stated',12:'SAE vs USS not stated',20:'Brass tee not stocked',24:'Seal type not stated',28:'2-1/4" length not stocked',29:'Part number and material disagree',30:'5/8" screw not stocked'};
+
+const UOM = {EA:'EA',PC:'EA',PCS:'EA',PCE:'EA',BX:'BOX',BOX:'BOX',PK:'PACK',PKG:'PACK',FT:'FT',PR:'PAIR'};
+function parseEmail(text){
+  const lines=[];
+  for (const raw of text.split('\n')){
+    const m = raw.match(/^\s*(\d+)[).:]\s+(\d[\d,]*)\s*(EA|PCS|PC|PCE|BX|BOX|PK|PKG|FT|PR)?\b\.?\s+(.*)$/i);
+    if (!m) continue;
+    const no=+m[1], qty=+m[2].replace(/,/g,''), uomRaw=m[3]?m[3].toUpperCase():null;
+    let desc=m[4].trim(), uom=uomRaw?UOM[uomRaw]:'EA', flags=[], qtyEA=qty;
+    if (!uomRaw) flags.push('No unit given: assumed EA');
+    const pk = desc.match(/\((\d+)\s*\/\s*(BX|BOX|PK|PKG)\)/i);
+    if (pk){ desc=desc.replace(pk[0],'').trim(); if (uom!=='EA'){ qtyEA=qty*(+pk[1]); flags.push(`${qty} ${uom} × ${pk[1]}/${uom} = ${qtyEA} EA`);} }
+    else if (uom==='BOX'||uom==='PACK') flags.push('Pack size missing: confirm');
+    lines.push({no, raw:raw.trim(), qty, uom, qtyEA, desc, flags});
+  }
+  return lines;
+}
+
+
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const LINES = parseEmail(RFQ_EMAIL);
+const RESULTS = LINES.map(L => ({L, r: matchLine(L.desc)}));
+let selected = 1;
+
+function decide(r, T){ // re-apply the threshold without recomputing scores
+  if (r.decision==='nomatch' || r.pnConflict) return r.decision;
+  return r.conf >= T ? 'auto' : 'review';
+}
+const BADGE = {auto:'<span class="badge b-auto">✓ Auto-accepted</span>', review:'<span class="badge b-review">! Review</span>', nomatch:'<span class="badge b-nomatch">✕ No match</span>'};
+const DTITLE = {auto:'✓ Auto-accepted', review:'! Sent to a reviewer', nomatch:'✕ No catalog match: sent to a reviewer'};
+const fmtVal = (k,v) => k==='fam' ? (FAM_LABEL[v]||v) : k==='mat' ? ({ss304:'stainless 304',ss316:'stainless 316',ss:'stainless (grade unstated)',brass:'brass',steel:'steel'}[v]||v) : k==='comp' ? ({N:'nitrile (durometer unstated)',N70:'Buna-N 70',V75:'Viton 75'}[v]||v) : (k==='dia'||k==='size'||k==='len') && !/^M/.test(v) && k!=='len' ? v+'"' : v;
+
+function render(){
+  const T = +$('#thr').value; $('#thrv').textContent = T.toFixed(2);
+  // outcomes
+  let pc=0, pw=0, pr=0, nc=0, nw=0;
+  for (const {L, r} of RESULTS){
+    const truth = TRUTH[L.no], d = decide(r, T);
+    if (d==='auto'){ if (r.best && r.best.item.sku===truth) pc++; else pw++; } else pr++;
+    if (naive(L.desc).sku===truth) nc++; else nw++;
+  }
+  const N = RESULTS.length;
+  $('#tiles').innerHTML = `
+    <div class="tile"><div class="k">${pc} of ${N}</div><div class="l">lines quoted automatically, all correct${pw?'':''}</div></div>
+    <div class="tile"><div class="k" style="color:${pw?'var(--crit-ink)':'var(--good-ink)'}">${pw}</div><div class="l">wrong quotes from the pipeline (naive baseline: ${nw})</div></div>
+    <div class="tile"><div class="k">${pr}</div><div class="l">lines sent to a reviewer, each with the question to ask</div></div>`;
+  if (pw) $('#tiles .tile .l').textContent = 'lines quoted automatically and correct';
+  const bar = (segs) => `<div class="bar">${segs.filter(s=>s.n).map(s=>`<div class="seg ${s.c}" style="flex:${s.n}" data-tip="${esc(s.tip)}">${s.n}</div>`).join('')}</div>`;
+  $('#bars').innerHTML = `
+    <div class="barrow"><div class="lab">Naive one-step match<small>top text-similarity hit, always quoted</small></div>
+      ${bar([{n:nc,c:'good',tip:`${nc} lines: correct item quoted`},{n:nw,c:'crit',tip:`${nw} lines: wrong item quoted (includes items not stocked or not specified)`}])}</div>
+    <div class="barrow"><div class="lab">This pipeline<small>threshold ${T.toFixed(2)}</small></div>
+      ${bar([{n:pc,c:'good',tip:`${pc} lines: auto-accepted and correct`},{n:pw,c:'crit',tip:`${pw} lines: auto-accepted but wrong`},{n:pr,c:'warn',tip:`${pr} lines: sent to a reviewer`}])}</div>`;
+  // rows
+  $('#rows').innerHTML = RESULTS.map(({L, r}) => {
+    const d = decide(r, T);
+    const m = d==='nomatch' ? '<span class="note">—</span>' : `<span class="mono">${r.best?r.best.item.sku:'—'}</span>${d==='review'?' <span class="note">(suggested)</span>':''}`;
+    return `<tr data-no="${L.no}" class="${L.no===selected?'sel':''}"><td>${L.no}</td><td class="mono nw">${L.qtyEA!==L.qty?L.qtyEA+' EA':L.qty+' '+L.uom}</td><td class="mono">${esc(L.desc)}</td><td>${BADGE[d]}</td><td>${m}</td><td class="nw"><span class="conf"><i style="width:${Math.round(r.conf*100)}%"></i></span><span class="mono">${r.conf.toFixed(2)}</span></td></tr>`;
+  }).join('');
+  if (selected) showDetail(RESULTS.find(x=>x.L.no===selected));
+}
+
+function showDetail(x){
+  const T = +$('#thr').value;
+  const {L, r} = x; const d = decide(r, T);
+  let reason = r.reason;
+  if (d!==r.decision && d==='auto') reason = `Accepted because the threshold is set to ${T.toFixed(2)}. At the default it would go to review: ${r.reason}`;
+  if (d!==r.decision && d==='review') reason = `Confidence ${r.conf.toFixed(2)} is below the threshold of ${T.toFixed(2)}.`;
+  const chips = Object.keys(r.q).map(k => `<span class="chip" title="read from: ${esc(r.ev[k]||'')}">${ATTR_LABEL[k]}: <b>${esc(fmtVal(k, r.q[k]))}</b></span>`).join('') || '<span class="note">No attributes in the text; matched on part number only.</span>';
+  const pn = r.cands.find(c=>c.hit);
+  const flags = (L.flags||[]).map(f=>`<div class="flag">⚠ ${esc(f)}</div>`).join('');
+  const truthNote = L.no && TRUTH_NOTE[L.no] ? `<div class="note" style="margin-top:4px">Answer key: ${esc(TRUTH_NOTE[L.no])}.</div>` : '';
+  const shown = r.cands.filter(c=>c.s>0.3 || c.hit).slice(0,5);
+  const candRows = shown.map(c => {
+    const st = c.vetoed ? `<span class="bad">✕ ${c.cmp.vetoes.map(v=>`${ATTR_LABEL[v.k]}: ${esc(fmtVal(v.k,v.qv))} ≠ ${esc(fmtVal(v.k,v.cv))}`).join('; ')}</span>`
+      : c.cmp.partials.length ? `<span class="part">~ ${c.cmp.partials.map(p=>ATTR_LABEL[p.k]+' only partly stated').join('; ')}</span>`
+      : `<span class="ok">✓ ${c.hit ? c.route : 'all stated attributes agree'}</span>`;
+    return `<tr><td class="mono nw">${c.item.sku}</td><td>${esc(c.item.desc)}</td><td class="mono">${c.s.toFixed(2)}</td><td>${st}</td></tr>`;
+  }).join('');
+  $('#detail').innerHTML = `
+    <h2>${L.no ? 'Line '+L.no : 'Your line'}</h2>
+    <div class="raw mono">${esc(L.raw||L.desc)}</div>
+    ${L.no ? `<div class="sec-title">Extracted</div><div class="chips"><span class="chip">qty: <b>${L.qty}</b></span><span class="chip">unit: <b>${L.uom}</b></span>${L.qtyEA!==L.qty?`<span class="chip">qty in EA: <b>${L.qtyEA}</b></span>`:''}</div>${flags}`:''}
+    ${pn ? `<div class="sec-title">Part number</div><div class="chips"><span class="chip">${pn.hit.kind==='ocr'?'OCR-corrected to':'matches'} <b class="mono">${esc(pn.hit.key)}</b> → ${pn.item.sku}</span></div>`:''}
+    <div class="sec-title">Attributes read from the text</div><div class="chips">${chips}</div>
+    <div class="decision d-${d}"><div class="t">${DTITLE[d]}${r.pnConflict ? ` · part number says ${r.pnConflict.item.sku}, description fits ${r.best?r.best.item.sku:'nothing stocked'}` : (d!=='nomatch'&&r.best?` · ${r.best.item.sku} ${esc(r.best.item.desc)}`:'')}</div>${esc(reason)}${truthNote}</div>
+    <div class="sec-title">Top candidates</div>
+    <table class="cand"><thead><tr><th>SKU</th><th>Catalog description</th><th>Score</th><th>Check</th></tr></thead><tbody>${candRows || '<tr><td colspan="4" class="note">No candidate scored above 0.30.</td></tr>'}</tbody></table>`;
+}
+
+$('#email').textContent = RFQ_EMAIL;
+$('#thr').addEventListener('input', render);
+$('#rows').addEventListener('click', e => { const tr = e.target.closest('tr'); if (!tr) return; selected = +tr.dataset.no; render(); });
+function runFree(v){ v = v.trim(); if (!v) return; selected = 0; document.querySelectorAll('#rows tr').forEach(t=>t.classList.remove('sel')); showDetail({L:{no:0, raw:v, desc:v}, r:matchLine(v, {T:+$('#thr').value})}); }
+$('#go').addEventListener('click', () => runFree($('#free').value));
+$('#free').addEventListener('keydown', e => { if (e.key==='Enter') runFree($('#free').value); });
+document.querySelectorAll('[data-ex]').forEach(a => a.addEventListener('click', () => { $('#free').value = a.dataset.ex; runFree(a.dataset.ex); }));
+const tip = $('#tip');
+document.addEventListener('mousemove', e => { const s = e.target.closest('[data-tip]'); if (s){ tip.textContent = s.dataset.tip; tip.style.left = (e.clientX+12)+'px'; tip.style.top = (e.clientY+12)+'px'; tip.style.opacity = 1; } else tip.style.opacity = 0; });
+render();
+</script>
+</body>
